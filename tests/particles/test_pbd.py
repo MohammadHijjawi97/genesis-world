@@ -5,6 +5,7 @@ import torch
 import quadrants as qd
 
 import genesis as gs
+import genesis.utils.geom as gu
 
 from ..utils.assertions import assert_allclose
 
@@ -178,7 +179,8 @@ def test_cloth_attach_fixed_point(n_envs, material_type, show_viewer, tol):
 
 
 @pytest.mark.required
-def test_cloth_attach_rigid_link(show_viewer):
+@pytest.mark.parametrize("model_name", ["hinged_arm"])
+def test_cloth_attach_rigid_link(xml_path, show_viewer):
     particle_size = 0.01
     box_height = 2.25
 
@@ -226,6 +228,20 @@ def test_cloth_attach_rigid_link(show_viewer):
             color=(0.2, 0.4, 0.8, 1.0),
         ),
     )
+    arm = scene.add_entity(
+        morph=gs.morphs.MJCF(
+            file=xml_path,
+            pos=(-2.0, -2.0, 1.0),
+        ),
+    )
+    arm_cloth = scene.add_entity(
+        morph=gs.morphs.Mesh(
+            file="meshes/cloth.obj",
+            pos=(-1.0, -2.0, 1.5),
+            scale=0.2,
+        ),
+        material=gs.materials.PBD.Cloth(),
+    )
     scene.build(n_envs=2)
 
     # Particles attached right after a setter moved the link keep their offset to its new pose
@@ -233,6 +249,14 @@ def test_cloth_attach_rigid_link(show_viewer):
     particles_idx = [0, 1, 2, 3, 4, 5, 6, 7]
     box_link_idx = box.links[0].idx
     cloth.fix_particles_to_link(box_link_idx, particles_idx_local=particles_idx)
+
+    # Particles attached to the second box of the arm follow it while the whole arm spins about its first hinge
+    arm_link = arm.get_link("lower")
+    arm_cloth.fix_particles_to_link(arm_link.idx, particles_idx_local=particles_idx)
+    arm_cloth_local_pos = gu.inv_transform_by_trans_quat(
+        arm_cloth.get_particles_pos()[:, particles_idx], arm_link.get_pos()[:, None], arm_link.get_quat()[:, None]
+    )
+    arm.set_dofs_velocity((2.0, 0.0))
 
     # leftward velocity for both envs on base linear DOFs [3,4,5]
     vel = np.array([[-0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]], dtype=np.float32)
@@ -253,6 +277,10 @@ def test_cloth_attach_rigid_link(show_viewer):
     cloth_pos1 = cloth.get_particles_pos()[:, particles_idx]
     link_pos1 = box.links[0].get_pos()
     assert_allclose((cloth_pos1 - cloth_pos0).movedim(0, -2), link_pos1 - link_pos0, atol=2e-5)
+    arm_cloth_target_pos = gu.transform_by_trans_quat(
+        arm_cloth_local_pos, arm_link.get_pos()[:, None], arm_link.get_quat()[:, None]
+    )
+    assert_allclose(arm_cloth.get_particles_pos()[:, particles_idx], arm_cloth_target_pos, atol=2e-4)
 
     # Release cloth and restore box's speed
     box.set_dofs_velocity(vel, dofs_idx_local=[0, 1, 2])

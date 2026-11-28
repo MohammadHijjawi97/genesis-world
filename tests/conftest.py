@@ -156,6 +156,20 @@ def box_on_masked_stick():
 
 
 @pytest.fixture(scope="session")
+def hinged_arm():
+    # Two boxes on vertical hinges, the second hinged at the end of the first, so that the center of mass of the second
+    # box lies away from that of the arm
+    mjcf = ET.Element("mujoco", model="hinged_arm")
+    upper = ET.SubElement(ET.SubElement(mjcf, "worldbody"), "body", name="upper")
+    ET.SubElement(upper, "joint", type="hinge", axis="0 0 1")
+    ET.SubElement(upper, "geom", type="box", size="0.25 0.02 0.02", pos="0.25 0 0")
+    lower = ET.SubElement(upper, "body", name="lower", pos="0.5 0 0")
+    ET.SubElement(lower, "joint", type="hinge", axis="0 0 1")
+    ET.SubElement(lower, "geom", type="box", size="0.25 0.02 0.02", pos="0.25 0 0")
+    return mjcf
+
+
+@pytest.fixture(scope="session")
 def long_chain():
     # A free box followed by 31 boxes on ball joints and a last one on a vertical hinge, 100 dofs in a row
     mjcf = ET.Element("mujoco", model="long_chain")
